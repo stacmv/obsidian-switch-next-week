@@ -55,6 +55,90 @@
 	font-size: var(--font-smaller);
 }
 
+.snw-year-wizard {
+	max-height: min(78vh, 760px);
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+}
+
+.snw-year-project {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	padding: 10px 12px;
+	margin: 10px 0;
+}
+
+.snw-year-project h3 {
+	margin: 0 0 8px;
+	font-size: var(--font-ui-medium);
+}
+
+.snw-year-actions,
+.snw-year-tasks {
+	display: grid;
+	gap: 8px;
+	margin: 8px 0;
+}
+
+.snw-year-actions label,
+.snw-year-tasks label {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-height: 32px;
+	overflow-wrap: anywhere;
+}
+
+.snw-year-actions input,
+.snw-year-tasks input {
+	flex: 0 0 auto;
+	margin-top: 3px;
+}
+
+.snw-year-add-tasks {
+	width: 100%;
+	min-height: 80px;
+	resize: vertical;
+}
+
+.snw-year-preview {
+	max-height: 45vh;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	padding: 10px 12px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+}
+
+.snw-year-error {
+	color: var(--text-error);
+}
+
+.snw-year-wizard .snw-modal-buttons {
+	position: sticky;
+	bottom: 0;
+	padding: 8px 0;
+	background: var(--background-primary);
+	flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+	.snw-year-wizard {
+		max-height: 72vh;
+	}
+
+	.snw-year-wizard .snw-modal-buttons {
+		justify-content: stretch;
+	}
+
+	.snw-year-wizard .snw-modal-buttons button {
+		flex: 1 1 42%;
+		min-height: 40px;
+	}
+}
+
 .snw-modal-buttons {
 	display: flex;
 	justify-content: flex-end;

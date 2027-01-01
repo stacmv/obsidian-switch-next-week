@@ -7,6 +7,7 @@ declare module "switch-next-week/lib" {
 	export class ConfigManager {
 		constructor(options?: {
 			weeksDir?: string;
+			archiveDir?: string;
 			templateFile?: string;
 			backlogFile?: string;
 			spheresFile?: string;
@@ -32,7 +33,57 @@ declare module "switch-next-week/lib" {
 		);
 
 		executeWeekProtocol(now: Date): Promise<WeekProtocolResult>;
-		findCurrentWeekFile(weekNum: number): Promise<string | null>;
+		findCurrentWeekFile(weekNum: number): Promise<{ path: string; name: string; weekNum: number } | null>;
+	}
+
+	export interface YearTransitionTask {
+		id: string;
+		text: string;
+		source: "week" | "backlog";
+	}
+
+	export interface YearTransitionProject {
+		id: string;
+		name: string;
+		priority: number | boolean;
+		paused: boolean;
+		tasks: YearTransitionTask[];
+	}
+
+	export interface YearTransitionSphere {
+		name: string;
+		projects: YearTransitionProject[];
+	}
+
+	export interface YearTransitionDecision {
+		action: "keep" | "exclude" | "review";
+		keep: string[];
+		add: string[];
+	}
+
+	export type YearTransitionDecisions = Record<string, YearTransitionDecision>;
+
+	export interface YearTransitionInspection {
+		status: "normal" | "year" | "resume";
+		ready: boolean;
+		year: number;
+		summary: string;
+		spheres: YearTransitionSphere[];
+	}
+
+	export interface YearTransitionPreview {
+		summary: string;
+		weekText: string;
+		backlogText: string;
+	}
+
+	export class YearTransition {
+		constructor(config: ConfigManager, fileSystem: IFileSystem);
+		inspect(now?: Date): Promise<YearTransitionInspection>;
+		review(): Promise<{ spheres: YearTransitionSphere[] }>;
+		preview(decisions: YearTransitionDecisions): Promise<YearTransitionPreview>;
+		commit(): Promise<{ summary: string }>;
+		resume(): Promise<{ summary: string }>;
 	}
 
 	export interface IFileSystem {

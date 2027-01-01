@@ -1,4 +1,6 @@
-import { App, Modal } from "obsidian";
+import { App, Modal, Notice } from "obsidian";
+import { shouldPreventWizardClose, YearTransitionWizard } from "./year-transition-ui";
+import type { YearTransitionWizardOptions } from "./year-transition-ui";
 
 export interface WeekProtocolResult {
 	success: boolean;
@@ -110,5 +112,84 @@ export class WeekProtocolModal extends Modal {
 		} else {
 			pre.setText(fullText);
 		}
+	}
+}
+
+/** Obsidian shell around the platform-independent year transition UI. */
+export class YearTransitionModal extends Modal {
+	private wizard: YearTransitionWizard;
+	private onCancel: () => void;
+
+	constructor(app: App, options: YearTransitionWizardOptions) {
+		super(app);
+		this.onCancel = options.cancel;
+		this.wizard = new YearTransitionWizard(this.contentEl, {
+			...options,
+			cancel: () => {
+				options.cancel();
+				this.close();
+			},
+		});
+	}
+
+	onOpen(): void {
+		this.contentEl.empty();
+		this.contentEl.addClass("snw-modal");
+		this.wizard.render();
+	}
+
+	onClose(): void {
+		this.onCancel();
+		this.contentEl.empty();
+	}
+
+	close(): void {
+		if (shouldPreventWizardClose(this.wizard.isCommitting())) return;
+		super.close();
+	}
+}
+
+export class YearTransitionResumeModal extends Modal {
+	private running = false;
+	private finished = false;
+
+	constructor(app: App, private year: number, private resume: () => Promise<string>, private onFinish: () => void) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.contentEl.empty();
+		this.contentEl.addClass("snw-modal");
+		this.contentEl.createEl("h2", { text: `Восстановление перехода ${this.year} года` });
+		this.contentEl.createEl("p", { text: "Обнаружена незавершённая операция. Продолжить восстановление?" });
+		const buttons = this.contentEl.createDiv({ cls: "snw-modal-buttons" });
+		const resume = buttons.createEl("button", { text: "Продолжить", cls: "mod-cta" });
+		resume.addEventListener("click", async () => {
+			if (this.running) return;
+			this.running = true;
+			resume.disabled = true;
+			try {
+				const summary = await this.resume();
+				this.contentEl.empty();
+				this.contentEl.createEl("h2", { text: "Восстановление завершено" });
+				this.contentEl.createEl("p", { text: summary });
+				this.finished = true;
+				this.onFinish();
+			} catch (error) {
+				this.running = false;
+				resume.disabled = false;
+				new Notice(`Switch Next Week: resume failed — ${error instanceof Error ? error.message : String(error)}`);
+			}
+		});
+		const cancel = buttons.createEl("button", { text: "Отмена" });
+		cancel.addEventListener("click", () => {
+			this.onFinish();
+			this.close();
+		});
+	}
+
+	onClose(): void {
+		if (!this.finished) this.onFinish();
+		this.contentEl.empty();
 	}
 }

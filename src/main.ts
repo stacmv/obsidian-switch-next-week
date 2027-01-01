@@ -1,11 +1,11 @@
 import { Notice, Plugin, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
 import { SwitchNextWeekSettings, DEFAULT_SETTINGS, SwitchNextWeekSettingTab, validateSettings } from "./settings";
-import { WeekProtocolModal } from "./modal";
+import { WeekProtocolModal, YearTransitionModal, YearTransitionResumeModal } from "./modal";
 import { ObsidianVaultFileSystem } from "./vault-fs";
 import { SPHERES_SCAFFOLD } from "./spheres-scaffold";
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { ConfigManager, WeekManager, dateUtils } = require("switch-next-week/lib") as typeof import("switch-next-week/lib");
+const { ConfigManager, WeekManager, YearTransition, dateUtils } = require("switch-next-week/lib") as typeof import("switch-next-week/lib");
 
 export default class SwitchNextWeekPlugin extends Plugin {
 	settings: SwitchNextWeekSettings = DEFAULT_SETTINGS;
@@ -20,6 +20,16 @@ export default class SwitchNextWeekPlugin extends Plugin {
 			id: "run-week-protocol",
 			name: "Run week protocol",
 			callback: () => this.runProtocol(),
+		});
+		this.addCommand({
+			id: "preview-year-transition",
+			name: "Preview year transition",
+			callback: () => this.previewYearTransition(),
+		});
+		this.addCommand({
+			id: "review-year-backlog",
+			name: "Review year backlog",
+			callback: () => this.reviewYearBacklog(),
 		});
 
 		this.addCommand({
@@ -47,6 +57,7 @@ export default class SwitchNextWeekPlugin extends Plugin {
 		const tPrefix = td === "." ? "" : td + "/";
 		return new ConfigManager({
 			weeksDir: dir,
+			archiveDir: wPrefix + "archive/{year}",
 			templateFile:  tPrefix + "template.md",
 			backlogFile:   wPrefix + s.backlogFile,
 			monthlyFile:   tPrefix + "monthly.md",
@@ -114,6 +125,24 @@ export default class SwitchNextWeekPlugin extends Plugin {
 		try {
 			const config = this.buildConfig();
 			const fileSystem = new ObsidianVaultFileSystem(this.app);
+			if (YearTransition) {
+				const transition = new YearTransition(config, fileSystem);
+				const inspection = await transition.inspect(new Date());
+				if (inspection.status === "resume") {
+					statusBar.remove();
+					new YearTransitionResumeModal(
+						this.app,
+						inspection.year,
+						async () => (await transition.resume()).summary,
+						() => { this.running = false; },
+					).open();
+					return;
+				} else if (inspection.status === "year" && inspection.ready) {
+					statusBar.remove();
+					this.openYearWizard(transition, inspection.year, inspection.spheres, true, "year", inspection.summary);
+					return;
+				}
+			}
 
 			// Sub-sphere feature is opt-in: if a path is set but the file is missing,
 			// nudge the user toward the scaffold command. Non-blocking — the run
@@ -145,6 +174,94 @@ export default class SwitchNextWeekPlugin extends Plugin {
 			new Notice(`Switch Next Week failed: ${msg}`);
 			console.error("Switch Next Week error:", e);
 		}
+	}
+
+	private async previewYearTransition() {
+		if (!YearTransition) {
+			new Notice("Switch Next Week: YearTransition отсутствует в установленной версии библиотеки.");
+			return;
+		}
+		if (!await this.acquireRunLock()) return;
+		try {
+			const transition = new YearTransition(this.buildConfig(), new ObsidianVaultFileSystem(this.app));
+			const inspection = await transition.inspect(new Date());
+			if (inspection.status === "normal") {
+				new Notice("Switch Next Week: переход года пока не обнаружен.");
+				this.running = false;
+				return;
+			}
+			if (inspection.status === "resume") {
+				new Notice("Switch Next Week: найден незавершённый переход. Запустите обычную команду «Run week protocol» для восстановления.");
+				this.running = false;
+				return;
+			}
+			this.openYearWizard(transition, inspection.year, inspection.spheres, false, "preview", inspection.summary);
+		} catch (error) {
+			this.running = false;
+			this.showTransitionError(error);
+		}
+	}
+
+	private async reviewYearBacklog() {
+		if (!YearTransition) {
+			new Notice("Switch Next Week: YearTransition отсутствует в установленной версии библиотеки.");
+			return;
+		}
+		if (!await this.acquireRunLock()) return;
+		try {
+			const transition = new YearTransition(this.buildConfig(), new ObsidianVaultFileSystem(this.app));
+			const result = await transition.review();
+			this.openYearWizard(transition, new Date().getFullYear(), result.spheres, true, "review", "Проверьте проекты и задачи, затем подтвердите ревизию.");
+		} catch (error) {
+			this.running = false;
+			this.showTransitionError(error);
+		}
+	}
+
+	private async acquireRunLock(): Promise<boolean> {
+		if (this.running) {
+			new Notice("Switch Next Week: already running");
+			return false;
+		}
+		const validationError = validateSettings(this.settings);
+		if (validationError) {
+			new Notice(`Switch Next Week: ${validationError}`);
+			return false;
+		}
+		this.running = true;
+		return true;
+	}
+
+	private openYearWizard(
+		transition: InstanceType<typeof YearTransition>,
+		year: number,
+		spheres: import("switch-next-week/lib").YearTransitionSphere[],
+		ready: boolean,
+		mode: "year" | "review" | "preview",
+		summary?: string,
+	) {
+		new YearTransitionModal(this.app, {
+			mode,
+			year,
+			summary,
+			spheres,
+			ready,
+			preview: (decisions) => transition.preview(decisions),
+			commit: async () => {
+				const result = await transition.commit();
+				this.running = false;
+				return result.summary;
+			},
+			cancel: () => {
+				this.running = false;
+			},
+		}).open();
+	}
+
+	private showTransitionError(error: unknown) {
+		const message = error instanceof Error ? error.message : String(error);
+		new Notice(`Switch Next Week: year transition failed — ${message}`);
+		console.error("Switch Next Week year transition error:", error);
 	}
 
 	private async openCurrentWeekFile(config: InstanceType<typeof ConfigManager>) {
