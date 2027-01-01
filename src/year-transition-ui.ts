@@ -46,6 +46,7 @@ export class YearTransitionWizard {
 	private busy = false;
 	private committing = false;
 	private errorMessage = "";
+	private successMessage = "";
 
 	constructor(private root: HTMLElement, private options: YearTransitionWizardOptions) {}
 
@@ -151,14 +152,36 @@ export class YearTransitionWizard {
 	private renderPreview(): void {
 		const preview = this.previewResult!;
 		this.root.append(this.el("h2", this.options.mode === "review" ? "Предпросмотр ревизии бэклога" : "Предпросмотр перехода"));
-		this.root.append(this.el("p", preview.summary));
-		const output = this.el("pre", `${preview.weekText}\n\n--- Бэклог ---\n\n${preview.backlogText}`);
-		output.className = "snw-year-preview";
-		this.root.append(output);
+		const summary = this.el("p", preview.summary);
+		summary.className = "snw-year-summary";
+		this.root.append(summary);
+		this.root.append(this.previewSection("Статистика", preview.summary));
+		this.root.append(this.previewSection("План недели", preview.weekText));
+		this.root.append(this.previewSection("Бэклог", preview.backlogText));
+		if (!this.options.ready) {
+			const readonly = this.el("p", "Режим только для чтения: изменения не будут записаны.");
+			readonly.className = "snw-year-readonly";
+			this.root.append(readonly);
+		}
+		if (this.errorMessage) {
+			const error = this.el("p", this.errorMessage);
+			error.className = "snw-year-error";
+			error.setAttribute("role", "alert");
+			this.root.append(error);
+		}
+		if (this.successMessage) {
+			this.root.append(this.el("h2", this.options.mode === "review" ? "Ревизия сохранена" : "Переход завершён"));
+			this.root.append(this.el("p", this.successMessage));
+			const footer = this.el("div", "");
+			footer.className = "snw-modal-buttons";
+			footer.append(this.button("Закрыть", () => this.options.cancel()));
+			this.root.append(footer);
+			return;
+		}
 		const buttons = this.el("div", "");
 		buttons.className = "snw-modal-buttons";
 		buttons.append(
-			this.button("Назад", () => { this.previewResult = null; this.render(); }),
+			this.button("Назад", () => { this.previewResult = null; this.render(); }, this.committing),
 			this.button("Отмена", () => this.options.cancel(), this.busy),
 		);
 		if (this.options.ready) {
@@ -167,25 +190,28 @@ export class YearTransitionWizard {
 				this.busy = true;
 				this.committing = true;
 				this.render();
-				let failed = false;
 				try {
-					const summary = await this.options.commit();
-					this.root.replaceChildren(
-						this.el("h2", this.options.mode === "review" ? "Ревизия сохранена" : "Переход завершён"),
-						this.el("p", summary),
-					);
-					buttons.replaceChildren(this.button("Закрыть", () => this.options.cancel()));
+					this.successMessage = await this.options.commit();
 				} catch (error) {
 					this.errorMessage = error instanceof Error ? error.message : String(error);
-					failed = true;
 				} finally {
 					this.committing = false;
 					this.busy = false;
 				}
-				if (failed) this.render();
-			}, true));
+				this.render();
+			}, this.busy));
 		}
 		this.root.append(buttons);
+	}
+
+	private previewSection(title: string, text: string): HTMLElement {
+		const section = this.el("details", "");
+		section.className = "snw-year-preview-section";
+		const heading = this.el("summary", title);
+		const content = this.el("pre", text);
+		content.className = "snw-year-preview";
+		section.append(heading, content);
+		return section;
 	}
 
 	private renderFooter(): void {

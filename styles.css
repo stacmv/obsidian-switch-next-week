@@ -112,6 +112,34 @@
 	border-radius: var(--radius-s);
 }
 
+.snw-year-summary {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.snw-year-preview-section {
+	margin: 8px 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+}
+
+.snw-year-preview-section > summary {
+	padding: 10px 12px;
+	font-weight: var(--font-semibold);
+	cursor: pointer;
+}
+
+.snw-year-preview-section .snw-year-preview {
+	margin: 0 10px 10px;
+	max-height: 38vh;
+}
+
+.snw-year-readonly {
+	color: var(--text-muted);
+	font-size: var(--font-smaller);
+}
+
 .snw-year-error {
 	color: var(--text-error);
 }
